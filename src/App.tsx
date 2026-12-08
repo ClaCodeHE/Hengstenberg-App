@@ -1,77 +1,64 @@
-import { useEffect, useRef } from "react";
-import { useApp, useRoute } from "./store/useApp.ts";
-import { BottomNav, NAV_SCREENS } from "./components/BottomNav.tsx";
-import { Toast } from "./components/Toast.tsx";
-import { PresenterPanel } from "./components/PresenterPanel.tsx";
-import { useReminderNotifications } from "./lib/useReminders.ts";
-import { Welcome } from "./screens/Welcome.tsx";
-import { Onboarding } from "./screens/Onboarding.tsx";
-import { Home } from "./screens/Home.tsx";
-import { Products } from "./screens/Products.tsx";
-import { ProductDetail } from "./screens/ProductDetail.tsx";
-import { Assistant } from "./screens/Assistant.tsx";
-import { Student } from "./screens/Student.tsx";
-import { ProfileScreen } from "./screens/Profile.tsx";
-import { Planner } from "./screens/Planner.tsx";
-import { RecipeDetail } from "./screens/RecipeDetail.tsx";
-import { Cart } from "./screens/Cart.tsx";
-import { Checkout } from "./screens/Checkout.tsx";
-import { OrderTracking } from "./screens/OrderTracking.tsx";
-import { Orders } from "./screens/Orders.tsx";
-import { Progress } from "./screens/Progress.tsx";
-import { Reminders } from "./screens/Reminders.tsx";
-
-function Screen() {
-  const route = useRoute();
-  const p = route.params ?? {};
-  switch (route.name) {
-    case "welcome": return <Welcome />;
-    case "onboarding": return <Onboarding edit={p.edit === "1"} />;
-    case "home": return <Home />;
-    case "products": return <Products initialFilter={p.filter} />;
-    case "product": return <ProductDetail id={p.id} />;
-    case "assistant": return <Assistant initialQuestion={p.q} />;
-    case "student": return <Student />;
-    case "profile": return <ProfileScreen />;
-    case "planner": return <Planner />;
-    case "recipe": return <RecipeDetail id={p.id} />;
-    case "cart": return <Cart />;
-    case "checkout": return <Checkout />;
-    case "order": return <OrderTracking id={p.id} />;
-    case "orders": return <Orders />;
-    case "progress": return <Progress />;
-    case "reminders": return <Reminders />;
-  }
-}
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Plus } from "lucide-react";
+import { AppContext, type UploadPreset } from "./lib/appContext";
+import { useRoute } from "./lib/router";
+import { UNCATEGORIZED_ID } from "./config";
+import { Home } from "./screens/Home";
+import { CustomerScreen } from "./screens/CustomerScreen";
+import { JobScreen } from "./screens/JobScreen";
+import { CategoryScreen } from "./screens/CategoryScreen";
+import { UploadFlow } from "./components/UploadFlow";
 
 export default function App() {
   const route = useRoute();
-  const depth = useApp((s) => s.stack.length);
-  const scroller = useRef<HTMLDivElement>(null);
-  const withNav = NAV_SCREENS.includes(route.name);
-  useReminderNotifications();
+  const [version, setVersion] = useState(0);
+  const [upload, setUpload] = useState<{ preset?: UploadPreset } | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const refresh = useCallback(() => setVersion((v) => v + 1), []);
+  const toast = useCallback((m: string) => setToastMsg(m), []);
+  const openUpload = useCallback((preset?: UploadPreset) => setUpload({ preset }), []);
 
   useEffect(() => {
-    scroller.current?.scrollTo({ top: 0 });
-  }, [route, depth]);
+    if (!toastMsg) return;
+    const t = setTimeout(() => setToastMsg(null), 3500);
+    return () => clearTimeout(t);
+  }, [toastMsg]);
+
+  const ctx = useMemo(() => ({ version, refresh, toast, openUpload }), [version, refresh, toast, openUpload]);
+
+  // Der Plus-Knopf schlägt den Auftrag vor, in dem man gerade ist
+  const fabPreset: UploadPreset | undefined =
+    route.name === "job"
+      ? { customer: route.customer, job: route.job }
+      : route.name === "category"
+        ? { customer: route.customer, job: route.job, categoryId: route.category === UNCATEGORIZED_ID ? undefined : route.category }
+        : undefined;
 
   return (
-    <div className="min-h-full bg-[radial-gradient(ellipse_at_top_left,#f4f1e6,transparent_55%),radial-gradient(ellipse_at_bottom_right,#d9e6d3,transparent_50%)] lg:flex lg:items-center lg:justify-center lg:gap-16 lg:p-8">
-      <PresenterPanel />
-      <div
-        id="phone"
-        className="@container relative mx-auto h-[100dvh] w-full max-w-[760px] overflow-hidden bg-cream md:shadow-lift lg:h-[min(880px,calc(100dvh-4rem))] lg:w-[404px] lg:shrink-0 lg:rounded-[52px] lg:border-[11px] lg:border-[#14201a] lg:shadow-[0_40px_80px_-20px_rgba(16,61,43,0.45)]"
-      >
-        {/* device notch on desktop */}
-        <div className="pointer-events-none absolute left-1/2 top-2 z-[70] hidden h-[26px] w-[110px] -translate-x-1/2 rounded-full bg-[#14201a] lg:block" />
-        <div ref={scroller} key={`${route.name}-${depth}`} className="no-scrollbar h-full overflow-y-auto overflow-x-hidden lg:pt-4">
-          <div className={withNav ? "pb-32" : ""}>
-            <Screen />
-          </div>
-        </div>
-        {withNav && <BottomNav />}
-        <Toast withNav={withNav} />
+    <AppContext.Provider value={ctx}>
+      <div className="mx-auto min-h-dvh max-w-2xl">
+        {route.name === "home" && <Home />}
+        {route.name === "customer" && <CustomerScreen key={route.customer} customer={route.customer} showList={route.showList} />}
+        {route.name === "job" && <JobScreen customer={route.customer} job={route.job} />}
+        {route.name === "category" && <CategoryScreen customer={route.customer} job={route.job} category={route.category} />}
       </div>
-    </div>
+
+      <button
+        onClick={() => openUpload(fabPreset)}
+        aria-label="Foto oder Datei hinzufügen"
+        className="press fixed right-5 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-30 grid size-20 place-items-center rounded-[1.75rem] bg-brand-600 text-white shadow-2xl shadow-brand-700/40 hover:bg-brand-700 sm:right-[max(1.5rem,calc(50vw-21rem))]"
+      >
+        <Plus className="size-11" strokeWidth={2.75} />
+      </button>
+
+      {upload && <UploadFlow preset={upload.preset} onClose={() => setUpload(null)} />}
+
+      {toastMsg && (
+        <div className="animate-fade-in fixed inset-x-0 top-[max(1rem,env(safe-area-inset-top))] z-[60] flex justify-center px-4">
+          <div className="max-w-md rounded-2xl bg-wood-900 px-5 py-3 font-semibold text-white shadow-xl">{toastMsg}</div>
+        </div>
+      )}
+    </AppContext.Provider>
   );
 }

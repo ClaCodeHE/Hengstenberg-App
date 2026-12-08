@@ -1,7 +1,7 @@
 {
-  "name": "hengstenberg-smart-nutrition",
+  "name": "baustellen-app",
   "private": true,
-  "version": "1.0.0",
+  "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,11 +10,9 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.6.0",
     "lucide-react": "^1.70.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "zustand": "^5.1.0"
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.4",
