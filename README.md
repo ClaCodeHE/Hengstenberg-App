@@ -2,7 +2,21 @@
 
 Web-App (PWA) fürs iPhone und den PC: Kunde und Auftrag wählen, Foto machen oder Datei wählen, und die Datei landet im richtigen OneDrive-Ordner.
 
-**Stand: Schritt 1 – Oberfläche mit Testdaten.** Es gibt noch keine Verbindung zu Microsoft. Alle Kunden sind frei erfunden. Beim Neuladen der Seite ist alles wieder wie am Anfang.
+**Stand: Schritt 1 – Oberfläche mit Testdaten, plus Bearbeiten, Löschen und Notizen.** Es gibt noch keine Verbindung zu Microsoft. Alle Kunden sind frei erfunden. Beim Neuladen der Seite ist alles wieder wie am Anfang.
+
+## Was die App kann
+
+- **Hochladen:** Foto, Galerie oder Datei → Auftrag und Kategorie wählen → richtiger Ordner, richtiger Name.
+- **Fotos und PDFs bearbeiten:** Bei jeder Datei auf den Stift-Knopf **Bearbeiten** tippen → **Bearbeiten** oder **Löschen**. Beim Bearbeiten entsteht eine Kopie mit `_bearbeitet` im Namen; das Original bleibt unverändert.
+- **Notizen** (neue Kategorie pro Auftrag): schreiben, zeichnen, markieren, Bilder einfügen, mehrere Seiten, Papier blanko/liniert/kariert/Punkte. Gespeichert wird als PDF, das man jederzeit wieder öffnen und weiterbearbeiten kann.
+- **Zeichenwerkzeuge** (für Fotos, PDFs und Notizen):
+  - Stift, Marker und Radierer, jeweils mit Farbe und Dicke.
+  - Formen: Linie, Pfeil, Rechteck, Kreis und Dreieck.
+  - **Maß** zum Einzeichnen von Abständen mit Zahl, z. B. „2,40 m“.
+  - Auswahl zum Verschieben, Vergrößern, Kopieren und Löschen.
+  - Text mit Größe, Farbe, Fett/Kursiv/Unterstrichen, Markieren, Ausrichtung und Listen.
+- **Strich ziehen und halten** → wird automatisch gerade. Eine gemalte Form wird zu einem sauberen Kreis, Rechteck oder Dreieck.
+- Zwei Finger zum Zoomen und Verschieben, Rückgängig/Wiederholen.
 
 ## Starten (am eigenen Rechner)
 
@@ -24,10 +38,20 @@ Am iPhone im selben WLAN: Die Adresse bei `Network:` im Terminal in Safari öffn
 | `src/data/source.ts` | Schnittstelle zu den Daten (ab Schritt 2: OneDrive) |
 | `src/data/mockSource.ts` | Testdaten für Schritt 1 |
 | `src/screens/` | Startseite, Kunde, Auftrag, Kategorie |
-| `src/components/UploadFlow.tsx` | Plus-Knopf: Foto/Galerie/Datei → Auftrag & Kategorie → Hochladen |
+| `src/components/UploadFlow.tsx` | Plus-Knopf: Foto/Galerie/Datei/Notiz → Auftrag & Kategorie → Hochladen |
+| `src/components/FileActions.tsx` | Menü „Bearbeiten“: Bearbeiten oder Löschen (mit Rückfrage) |
+| `src/editor/Editor.tsx` | Zeichen- und Notiz-Editor (Werkzeuge, Gesten, Text) |
+| `src/editor/EditorUI.tsx` | Werkzeugleisten, Farben, Dicken, Dialoge im Editor |
+| `src/editor/tools.ts` | **Farben, Stiftdicken, Schriftgrößen** – hier ändern |
+| `src/editor/recognize.ts` | „Halten → gerade“: erkennt Linie, Kreis, Rechteck, Dreieck |
+| `src/editor/io.ts` | Öffnen und Speichern von Fotos, PDFs und Notizen |
+| `src/editor/EditorHost.tsx` | Ablauf: Datei laden → Editor → als Kopie / Notiz speichern |
 
 ## Sicherheitsregeln
 
-- Die App löscht und verschiebt nie Dateien. Es gibt dafür keine Funktion.
+- Die App verschiebt nie Dateien.
+- Löschen geht nur einzeln, nach einer Rückfrage. In OneDrive landet die Datei dann im Papierkorb und kann wiederhergestellt werden (ab Schritt 2).
+- Bearbeitete Fotos und PDFs werden als **Kopie** gespeichert, das Original bleibt.
+- Nur Notizen, die mit der App erstellt wurden, werden beim Speichern ersetzt. OneDrive hebt ältere Fassungen im Versionsverlauf auf.
 - Gleiche Dateinamen werden umbenannt, nie überschrieben.
 - Keine echten Kundendaten im Code oder im Repository. Die `.env` wird nicht hochgeladen (siehe `.env.example`).

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertCircle, Camera, Check, CheckCircle2, ChevronRight, FileUp, FolderOpen, HardHat, Images, Loader2, Plus, RotateCcw, X, FileText,
+  AlertCircle, Camera, Check, CheckCircle2, ChevronRight, FileUp, FolderOpen, HardHat, Images, Loader2, Plus, RotateCcw, X, FileText, NotebookPen,
 } from "lucide-react";
 import { CATEGORIES, PHOTO_CATEGORY_ID, getCategory } from "../config";
 import { dataSource } from "../data/source";
@@ -20,7 +20,7 @@ type Phase = "choose" | "review" | "uploading" | "done";
 let pickId = 0;
 
 export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose: () => void }) {
-  const { refresh } = useApp();
+  const { refresh, newNote } = useApp();
   const last = getLastUpload();
   const [phase, setPhase] = useState<Phase>("choose");
   const [items, setItems] = useState<Picked[]>([]);
@@ -180,6 +180,21 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
               </span>
             </button>
           ))}
+          <button
+            onClick={() => {
+              onClose();
+              newNote(target);
+            }}
+            className="press flex min-h-20 items-center gap-4 rounded-3xl bg-white p-4 text-left shadow-sm"
+          >
+            <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-lime-100 text-lime-700">
+              <NotebookPen className="size-8" />
+            </span>
+            <span>
+              <span className="block text-xl font-extrabold">Notiz schreiben</span>
+              <span className="opacity-75">Schreiben, zeichnen, Skizze, Maße</span>
+            </span>
+          </button>
         </div>
       </Sheet>
     );

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, FileText, FileImage, Mail, File, ExternalLink, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileText, FileImage, Mail, File, ExternalLink, X, SquarePen, NotebookPen } from "lucide-react";
+import { FileActions } from "./FileActions";
 import type { FileItem } from "../lib/types";
 import { formatDate, formatSize } from "../lib/format";
 
@@ -11,9 +12,14 @@ function iconFor(name: string) {
   return { Icon: File, cls: "bg-stone-100 text-stone-600" };
 }
 
-/** Zeigt Bilder als Vorschau-Raster und andere Dateien als Liste. */
-export function FileBrowser({ files, onOpenOther }: { files: FileItem[]; onOpenOther: (f: FileItem) => void }) {
+/**
+ * Zeigt Bilder als Vorschau-Raster und andere Dateien als Liste.
+ * Jede Datei hat einen "Bearbeiten"-Knopf (bearbeiten oder löschen).
+ * isNote: Notizen-Ordner – Antippen öffnet die Notiz direkt im Editor.
+ */
+export function FileBrowser({ files, onOpenOther, isNote }: { files: FileItem[]; onOpenOther: (f: FileItem) => void; isNote?: boolean }) {
   const [viewer, setViewer] = useState<number | null>(null);
+  const [actions, setActions] = useState<FileItem | null>(null);
   const sorted = [...files].sort((a, b) => b.modified.localeCompare(a.modified) || a.name.localeCompare(b.name, "de"));
   const images = sorted.filter((f) => f.isImage && f.thumbnailUrl);
   const others = sorted.filter((f) => !(f.isImage && f.thumbnailUrl));
@@ -32,10 +38,10 @@ export function FileBrowser({ files, onOpenOther }: { files: FileItem[]; onOpenO
       {others.length > 0 && (
         <ul className="flex flex-col gap-2">
           {others.map((f) => {
-            const { Icon, cls } = iconFor(f.name);
+            const { Icon, cls } = isNote && /\.pdf$/i.test(f.name) ? { Icon: NotebookPen, cls: "bg-lime-100 text-lime-700" } : iconFor(f.name);
             return (
-              <li key={f.id}>
-                <button onClick={() => onOpenOther(f)} className="press flex w-full items-center gap-3 rounded-2xl bg-white p-3 text-left shadow-sm">
+              <li key={f.id} className="flex items-stretch gap-1 rounded-2xl bg-white shadow-sm">
+                <button onClick={() => onOpenOther(f)} className="press flex min-w-0 flex-1 items-center gap-3 p-3 text-left">
                   <span className={`grid size-12 shrink-0 place-items-center rounded-xl ${cls}`}>
                     <Icon className="size-6" />
                   </span>
@@ -46,17 +52,41 @@ export function FileBrowser({ files, onOpenOther }: { files: FileItem[]; onOpenO
                     </span>
                   </span>
                 </button>
+                <button
+                  onClick={() => setActions(f)}
+                  aria-label={`${f.name} bearbeiten`}
+                  title="Bearbeiten"
+                  className="press my-2 mr-2 flex w-14 shrink-0 flex-col items-center justify-center rounded-xl text-brand-700 hover:bg-brand-50"
+                >
+                  <SquarePen className="size-6" />
+                  <span className="text-[10px] font-bold">Bearbeiten</span>
+                </button>
               </li>
             );
           })}
         </ul>
       )}
-      {viewer !== null && <Lightbox files={images} index={viewer} onIndex={setViewer} onClose={() => setViewer(null)} />}
+      {viewer !== null && images[viewer] && (
+        <Lightbox files={images} index={viewer} onIndex={setViewer} onClose={() => setViewer(null)} onActions={(f) => setActions(f)} />
+      )}
+      {actions && <FileActions file={actions} isNote={isNote} onClose={() => setActions(null)} onDone={() => setViewer(null)} />}
     </div>
   );
 }
 
-function Lightbox({ files, index, onIndex, onClose }: { files: FileItem[]; index: number; onIndex: (i: number) => void; onClose: () => void }) {
+function Lightbox({
+  files,
+  index,
+  onIndex,
+  onClose,
+  onActions,
+}: {
+  files: FileItem[];
+  index: number;
+  onIndex: (i: number) => void;
+  onClose: () => void;
+  onActions: (f: FileItem) => void;
+}) {
   const f = files[index];
   const prev = () => onIndex((index - 1 + files.length) % files.length);
   const next = () => onIndex((index + 1) % files.length);
@@ -90,8 +120,11 @@ function Lightbox({ files, index, onIndex, onClose }: { files: FileItem[]; index
             {index + 1} von {files.length} · {formatDate(f.modified)} · {formatSize(f.size)}
           </div>
         </div>
+        <button onClick={() => onActions(f)} className="press flex h-12 items-center gap-2 rounded-full bg-brand-600 px-4 font-bold">
+          <SquarePen className="size-5" /> Bearbeiten
+        </button>
         {f.url && (
-          <a href={f.url} target="_blank" rel="noreferrer" aria-label="In neuem Tab öffnen" className="grid size-12 place-items-center rounded-full bg-white/10">
+          <a href={f.url} target="_blank" rel="noreferrer" aria-label="In neuem Tab öffnen" className="hidden size-12 place-items-center rounded-full bg-white/10 sm:grid">
             <ExternalLink className="size-5" />
           </a>
         )}

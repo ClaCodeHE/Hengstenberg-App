@@ -1,13 +1,15 @@
 /**
  * TESTDATEN – alle Namen sind frei erfunden.
  * Die Daten liegen nur im Arbeitsspeicher. Beim Neuladen der Seite ist alles
- * wieder wie am Anfang. Hochgeladene Testdateien gehen dabei verloren.
+ * wieder wie am Anfang. Hochgeladene, bearbeitete und gelöschte Testdateien
+ * sind dann wieder wie vorher.
  */
 import { CATEGORIES } from "../config";
 import { isImageName } from "../lib/naming";
 import type { FileItem, JobDetail } from "../lib/types";
 import type { DataSource } from "./source";
-import { placeholderPhoto } from "./placeholder";
+import { placeholderPhoto, placeholderPhotoBlob } from "./placeholder";
+import { samplePdf } from "./samplePdf";
 
 type MockJob = { name: string; modified: string; folders: Record<string, FileItem[]>; loose: FileItem[] };
 type MockCustomer = { name: string; modified: string; jobs: MockJob[]; loose: FileItem[] };
@@ -15,10 +17,19 @@ type MockCustomer = { name: string; modified: string; jobs: MockJob[]; loose: Fi
 let idCounter = 0;
 const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString();
 
+/** Inhalt der Testdateien: hochgeladene/bearbeitete als Blob, die anderen werden bei Bedarf erzeugt. */
+const blobs = new Map<string, Blob>();
+const generators = new Map<string, () => Promise<Blob>>();
+
 function file(name: string, age: number, size = 180_000): FileItem {
   const id = `f${++idCounter}`;
+  const seed = idCounter;
   const isImage = isImageName(name);
-  const img = isImage ? placeholderPhoto(idCounter, `Foto ${name.match(/(\d{3})\.\w+$/)?.[1] ?? idCounter}`) : undefined;
+  const caption = `Foto ${name.match(/(\d{3})\.\w+$/)?.[1] ?? seed}`;
+  const img = isImage ? placeholderPhoto(seed, caption) : undefined;
+  if (isImage) generators.set(id, () => placeholderPhotoBlob(seed, caption));
+  else if (/\.pdf$/i.test(name)) generators.set(id, () => samplePdf(name));
+  else generators.set(id, async () => new Blob([`Testdatei „${name}" – kein echter Inhalt.`], { type: "text/plain" }));
   return { id, name, size, modified: daysAgo(age), isImage, thumbnailUrl: img, url: img };
 }
 
@@ -105,6 +116,53 @@ function findJob(customer: string, jobName: string): MockJob {
   return j;
 }
 
+/** Sucht den Ordner (die Liste), in dem eine Datei liegt. */
+function locate(id: string): { list: FileItem[]; index: number; customer: MockCustomer; job?: MockJob } {
+  for (const c of customers) {
+    let index = c.loose.findIndex((f) => f.id === id);
+    if (index >= 0) return { list: c.loose, index, customer: c };
+    for (const j of c.jobs) {
+      for (const list of [j.loose, ...Object.values(j.folders)]) {
+        index = list.findIndex((f) => f.id === id);
+        if (index >= 0) return { list, index, customer: c, job: j };
+      }
+    }
+  }
+  throw new Error("Die Datei gibt es nicht mehr.");
+}
+
+function touch(where: { customer: MockCustomer; job?: MockJob }, iso: string) {
+  where.customer.modified = iso;
+  if (where.job) where.job.modified = iso;
+}
+
+async function simulateTransfer(size: number, onProgress: (f: number) => void) {
+  const steps = Math.min(30, Math.max(6, Math.round(size / 300_000)));
+  for (let i = 1; i <= steps; i++) {
+    await delay(60);
+    onProgress(i / steps);
+  }
+}
+
+/** Legt eine neue Testdatei an (beim Hochladen und beim Speichern einer Kopie). */
+function storeNew(list: FileItem[], content: Blob, fileName: string): FileItem {
+  const id = `f${++idCounter}`;
+  blobs.set(id, content);
+  const url = URL.createObjectURL(content);
+  const isImage = content.type.startsWith("image/") || isImageName(fileName);
+  const item: FileItem = {
+    id,
+    name: uniqueName(fileName, list),
+    size: content.size,
+    modified: new Date().toISOString(),
+    isImage,
+    thumbnailUrl: isImage ? url : undefined,
+    url,
+  };
+  list.push(item);
+  return item;
+}
+
 /** Wie OneDrive mit conflictBehavior "rename": "Name.jpg" → "Name 1.jpg". */
 function uniqueName(name: string, existing: FileItem[]): string {
   if (!existing.some((f) => sameName(f.name, name))) return name;
@@ -164,28 +222,59 @@ export const mockSource: DataSource = {
   },
 
   async uploadFile(target, f, fileName, onProgress) {
+    const customer = findCustomer(target.customer);
     const j = findJob(target.customer, target.job);
     const folder = (j.folders[target.categoryId] ??= []);
     // Upload simulieren: Dauer abhängig von der Dateigröße
-    const steps = Math.min(30, Math.max(6, Math.round(f.size / 300_000)));
-    for (let i = 1; i <= steps; i++) {
-      await delay(60);
-      onProgress(i / steps);
-    }
-    const url = URL.createObjectURL(f);
-    const isImage = f.type.startsWith("image/") || isImageName(fileName);
-    const item: FileItem = {
-      id: `f${++idCounter}`,
-      name: uniqueName(fileName, folder),
-      size: f.size,
-      modified: new Date().toISOString(),
-      isImage,
-      thumbnailUrl: isImage ? url : undefined,
-      url,
-    };
-    folder.push(item);
-    j.modified = item.modified;
-    findCustomer(target.customer).modified = item.modified;
+    await simulateTransfer(f.size, onProgress);
+    const item = storeNew(folder, f, fileName);
+    touch({ customer, job: j }, item.modified);
     return item;
+  },
+
+  async getFileContent(f) {
+    await delay(150);
+    const stored = blobs.get(f.id);
+    if (stored) return stored;
+    const gen = generators.get(f.id);
+    if (!gen) throw new Error("Für diese Testdatei gibt es keinen Inhalt.");
+    const blob = await gen();
+    blobs.set(f.id, blob);
+    return blob;
+  },
+
+  async uploadNextTo(original, content, fileName, onProgress) {
+    const where = locate(original.id);
+    await simulateTransfer(content.size, onProgress);
+    const item = storeNew(where.list, content, fileName);
+    touch(where, item.modified);
+    return item;
+  },
+
+  async replaceFile(f, content, onProgress) {
+    const where = locate(f.id);
+    await simulateTransfer(content.size, onProgress);
+    const old = where.list[where.index];
+    if (old.url?.startsWith("blob:")) URL.revokeObjectURL(old.url);
+    blobs.set(f.id, content);
+    const url = URL.createObjectURL(content);
+    const item: FileItem = {
+      ...old,
+      size: content.size,
+      modified: new Date().toISOString(),
+      url,
+      thumbnailUrl: old.isImage ? url : undefined,
+    };
+    where.list[where.index] = item;
+    touch(where, item.modified);
+    return item;
+  },
+
+  async deleteFile(f) {
+    await delay(300);
+    const where = locate(f.id);
+    where.list.splice(where.index, 1);
+    blobs.delete(f.id);
+    generators.delete(f.id);
   },
 };

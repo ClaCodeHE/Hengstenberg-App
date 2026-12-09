@@ -4,10 +4,18 @@
  * Umsetzung dazu, die dasselbe mit Microsoft Graph (OneDrive) macht.
  * Die Oberfläche merkt davon nichts.
  *
- * Wichtig: Es gibt bewusst KEINE Funktion zum Löschen oder Verschieben.
+ * Regeln:
+ * - Verschieben gibt es nicht.
+ * - Löschen nur einzelner Dateien und nur nach Rückfrage in der Oberfläche.
+ *   OneDrive legt gelöschte Dateien in den Papierkorb (wiederherstellbar).
+ * - Bearbeitete Bilder und PDFs werden als neue Datei gespeichert, das Original bleibt.
+ * - Nur Notizen, die die App selbst erstellt hat, werden ersetzt. OneDrive
+ *   hebt dabei die ältere Fassung im Versionsverlauf auf.
  */
 import type { Customer, CustomerDetail, FileItem, JobDetail, UploadTarget } from "../lib/types";
 import { mockSource } from "./mockSource";
+
+export type Progress = (fraction: number) => void;
 
 export interface DataSource {
   /** Kurzer Hinweis für die Oberfläche, z. B. "Testdaten". */
@@ -22,12 +30,15 @@ export interface DataSource {
   /** Legt einen Auftragsordner mit allen Kategorie-Ordnern an. */
   createJob(customer: string, job: string): Promise<void>;
   /** Lädt eine Datei hoch. Existiert der Name schon, wird umbenannt, nie überschrieben. */
-  uploadFile(
-    target: UploadTarget,
-    file: File,
-    fileName: string,
-    onProgress: (fraction: number) => void,
-  ): Promise<FileItem>;
+  uploadFile(target: UploadTarget, file: File, fileName: string, onProgress: Progress): Promise<FileItem>;
+  /** Holt den Inhalt einer Datei (zum Bearbeiten). */
+  getFileContent(file: FileItem): Promise<Blob>;
+  /** Speichert eine neue Datei im selben Ordner wie `original`. Gleicher Name → wird umbenannt. */
+  uploadNextTo(original: FileItem, content: Blob, fileName: string, onProgress: Progress): Promise<FileItem>;
+  /** Ersetzt den Inhalt einer Datei. Nur für Notizen der App. */
+  replaceFile(file: FileItem, content: Blob, onProgress: Progress): Promise<FileItem>;
+  /** Löscht eine einzelne Datei (OneDrive: in den Papierkorb). */
+  deleteFile(file: FileItem): Promise<void>;
 }
 
 export const dataSource: DataSource = mockSource;
